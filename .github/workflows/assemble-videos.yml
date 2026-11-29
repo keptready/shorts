@@ -1,0 +1,42 @@
+name: Assemble Shorts videos
+
+on:
+  push:
+    paths:
+      - "staging/**"
+      - ".github/workflows/assemble-videos.yml"
+  workflow_dispatch:
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode base64 staging files into MP4s
+        run: |
+          set -euo pipefail
+          mkdir -p videos
+          for src in staging/*.mp4.b64; do
+            [ -e "$src" ] || continue
+            name="$(basename "$src" .b64)"
+            tr -d '\n\r ' < "$src" | base64 -d > "videos/${name}"
+            test -s "videos/${name}"
+            file "videos/${name}" || true
+          done
+          ls -lh videos/
+      - name: Commit MP4s and drop staging
+        run: |
+          set -euo pipefail
+          git config user.name "keptready"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf staging
+          git add videos/*.mp4
+          git add -u staging || true
+          if git diff --cached --quiet; then
+            echo "No video changes to commit"
+            exit 0
+          fi
+          git commit -m "Add Kept Ready Shorts video files"
+          git push
